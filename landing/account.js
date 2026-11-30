@@ -16,7 +16,7 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+export const db = getFirestore(app);
 const functions = getFunctions(app, "asia-northeast3");
 
 // 내 PC에서 테스트할 때만 에뮬레이터에 연결한다(localhost). 배포된 사이트는 영향이 없다.
@@ -62,6 +62,7 @@ export async function readVerification(uid) {
 
 export const requestCode = httpsCallable(functions, "sendTeacherCode");
 export const confirmCode = httpsCallable(functions, "verifyTeacherCode");
+export const reportContent = httpsCallable(functions, "reportContent");
 
 // 서버가 한국어로 보낸 안내는 그대로 보여 주고, 그 밖의 오류는 일반 문구로 바꾼다.
 export function messageOf(error) {

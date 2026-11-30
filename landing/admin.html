@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>관리자 · 교무실 서랍</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="mark/favicon.ico" sizes="any" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@900&display=swap" />
+<link rel="stylesheet" href="board.css" />
+<link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+<div id="gate" class="admgate">
+  <h2>확인하는 중이에요</h2>
+  <p>잠시만 기다려 주세요.</p>
+</div>
+
+<div class="adm" id="adm" hidden>
+  <aside class="side">
+    <a class="brand" href="./">교무실 서랍 <small>관리</small></a>
+    <div class="me">
+      <span class="role">관리자</span>
+      <span class="mail" id="meMail"></span>
+    </div>
+    <nav class="menu" aria-label="관리 메뉴">
+      <button type="button" id="mReports" aria-current="true">신고 관리 <span class="badge" id="badge" hidden></span></button>
+      <button type="button" id="mLog" aria-current="false">관리 기록</button>
+    </nav>
+    <div class="foot">
+      <a href="/board">게시판으로</a>
+      <a href="/logout">로그아웃</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section id="vReports">
+      <h1>신고 관리</h1>
+      <p class="sub">신고가 들어온 글입니다. 3명이 신고하면 자동으로 가려집니다.</p>
+
+      <dl class="sum" id="sum"></dl>
+
+      <h2 class="sec" id="secTitle">신고 내역</h2>
+      <div class="scroll">
+        <table class="tbl">
+          <thead><tr><th scope="col">글</th><th scope="col">신고</th><th scope="col">상태</th><th scope="col"><span class="vh">처리</span></th></tr></thead>
+          <tbody id="reportRows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="reportEmpty" hidden>신고가 들어온 글이 없어요.</p>
+      <p class="note" id="reportNote" role="status"></p>
+    </section>
+
+    <section id="vLog" hidden>
+      <h1>관리 기록</h1>
+      <p class="sub">관리자가 한 처리의 기록입니다. 고치거나 지울 수 없어요.</p>
+      <div class="scroll">
+        <table class="tbl">
+          <thead><tr><th scope="col">시간</th><th scope="col">처리</th><th scope="col">글</th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="logEmpty" hidden>아직 기록이 없어요.</p>
+    </section>
+  </main>
+</div>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
