@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>교사 가입 · 교무실 서랍</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" href="mark/favicon.ico" sizes="any" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Serif+KR:wght@600;900&display=swap" />
+<link rel="stylesheet" href="account.css" />
+</head>
+<body>
+<div class="page">
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="mark/mark-128.png" alt="" width="40" height="40" /><span>교무실 서랍</span></a>
+    <nav aria-label="이동"><a href="./">처음으로</a><a href="/login">로그인</a></nav>
+  </header>
+
+  <main class="wrap form">
+    <p class="tag">교사 가입</p>
+    <h1>교사임을<br />한 번 확인해요.</h1>
+    <p class="lede">구글 계정으로 들어온 뒤, 교육청 공직 메일로 인증번호를 받아 입력합니다. 인증은 1년 동안 유지돼요.</p>
+
+    <ol class="progress" aria-label="진행 순서">
+      <li id="p1"><b>1</b>구글 계정</li>
+      <li id="p2"><b>2</b>교육청 메일</li>
+      <li id="p3"><b>3</b>인증번호</li>
+    </ol>
+
+    <section class="step" id="s1">
+      <h2>먼저 구글 계정으로 들어가요</h2>
+      <p>클래스벨 교사 로그인에 쓰는 계정과 같은 걸 쓰면 한 계정으로 이어집니다.</p>
+      <button class="btn" id="google" type="button">구글로 계속하기 <span aria-hidden="true">→</span></button>
+      <p class="msg" id="m1" role="alert"></p>
+    </section>
+
+    <section class="step" id="s2" hidden>
+      <h2>교육청 공직 메일을 입력해요</h2>
+      <p class="who" id="who"></p>
+      <div class="field">
+        <label for="mail">교육청 메일 주소</label>
+        <input id="mail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="이름@sen.go.kr" />
+        <p class="hint">예: @sen.go.kr, @goe.go.kr처럼 시·도 교육청 공직 메일만 쓸 수 있어요. 개인 메일은 안 돼요.</p>
+      </div>
+      <button class="btn" id="send" type="button">인증번호 받기 <span aria-hidden="true">→</span></button>
+      <p class="msg" id="m2" role="alert"></p>
+    </section>
+
+    <section class="step" id="s3" hidden>
+      <h2>메일로 온 6자리 번호를 입력해요</h2>
+      <p id="sentTo"></p>
+      <div class="field">
+        <label for="code">인증번호</label>
+        <input class="code" id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="000000" />
+        <p class="hint" id="left"></p>
+      </div>
+      <div class="row">
+        <button class="btn" id="verify" type="button">확인 <span aria-hidden="true">→</span></button>
+        <button class="btn ghost" id="again" type="button" disabled>다시 받기</button>
+      </div>
+      <p class="msg" id="m3" role="alert"></p>
+    </section>
+
+    <section class="step" id="s4" hidden>
+      <span class="done-mark" aria-hidden="true">인증 완료</span>
+      <h2>교사 인증이 끝났어요</h2>
+      <ul class="facts">
+        <li><span>계정</span><b id="doneWho"></b></li>
+        <li><span>교육청 메일</span><b id="doneDomain"></b></li>
+        <li><span>유효 기간</span><b id="doneUntil"></b></li>
+      </ul>
+      <div class="links">
+        <a href="https://myclassbell.web.app/guide.html">클래스벨로 가기</a>
+        <a href="./">처음으로</a>
+        <a href="/logout">로그아웃</a>
+      </div>
+    </section>
+
+    <p class="fine">메일 주소 전체는 저장하지 않고, 교육청 도메인(예: sen.go.kr)과 인증 시각만 남깁니다. 만료 14일 전에 다시 인증하라고 알려 드릴 예정이에요.</p>
+  </main>
+</div>
+
+<script type="module">
+  import { confirmCode, isTeacherMail, messageOf, readVerification, requestCode, signInWithGoogle, watchAuth } from "./account.js";
+
+  const $ = (id) => document.getElementById(id);
+  const sections = { 1: $("s1"), 2: $("s2"), 3: $("s3"), 4: $("s4") };
+  let user = null;
+  let current = 1;
+  let ticker = null;
+  let resendAt = 0;
+  let expireAt = 0;
+
+  function show(step) {
+    current = step;
+    Object.entries(sections).forEach(([key, el]) => { el.hidden = Number(key) !== step; });
+    [1, 2, 3].forEach((n) => {
+      const item = $("p" + n);
+      item.classList.toggle("on", n === Math.min(step, 3) && step < 4);
+      item.classList.toggle("done", n < step);
+    });
+  }
+
+  function say(id, text, ok = false) {
+    const el = $(id);
+    el.textContent = text;
+    el.classList.toggle("ok", ok);
+  }
+
+  function tick() {
+    const now = Date.now();
+    const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+    const left = Math.max(0, Math.ceil((expireAt - now) / 1000));
+    $("again").disabled = wait > 0;
+    $("again").textContent = wait > 0 ? `다시 받기 (${wait}초)` : "다시 받기";
+    $("left").textContent = left > 0
+      ? `${Math.floor(left / 60)}분 ${String(left % 60).padStart(2, "0")}초 안에 입력해 주세요.`
+      : "인증번호가 만료됐어요. 다시 받아 주세요.";
+    if (wait === 0 && left === 0) { clearInterval(ticker); ticker = null; }
+  }
+
+  async function sendCode() {
+    const mail = $("mail").value.trim().toLowerCase();
+    if (!isTeacherMail(mail)) {
+      say("m2", "교육청 공직 메일 주소를 입력해 주세요. 예: 이름@sen.go.kr");
+      return false;
+    }
+    $("send").disabled = true; $("again").disabled = true;
+    say("m2", "인증번호를 보내는 중이에요…", true);
+    try {
+      const result = await requestCode({ email: mail });
+      const seconds = Number(result.data?.expiresInSeconds || 300);
+      resendAt = Date.now() + 60 * 1000;
+      expireAt = Date.now() + seconds * 1000;
+      $("sentTo").textContent = `${mail} 로 인증번호를 보냈어요. 메일이 안 보이면 스팸함도 확인해 주세요.`;
+      $("code").value = "";
+      say("m2", ""); say("m3", "");
+      show(3);
+      clearInterval(ticker); tick(); ticker = setInterval(tick, 1000);
+      $("code").focus();
+      return true;
+    } catch (error) {
+      say("m2", messageOf(error));
+      say("m3", current === 3 ? messageOf(error) : "");
+      return false;
+    } finally {
+      $("send").disabled = false;
+    }
+  }
+
+  async function showDone() {
+    const verification = await readVerification(user.uid);
+    $("doneWho").textContent = user.email || "";
+    $("doneDomain").textContent = verification?.domain ? "@" + verification.domain : "";
+    $("doneUntil").textContent = verification?.expiresAt
+      ? verification.expiresAt.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" }) + "까지"
+      : "";
+    show(4);
+  }
+
+  $("google").addEventListener("click", async () => {
+    $("google").disabled = true; say("m1", "");
+    try { await signInWithGoogle(); } catch (error) { say("m1", messageOf(error)); }
+    $("google").disabled = false;
+  });
+
+  $("send").addEventListener("click", sendCode);
+  $("again").addEventListener("click", sendCode);
+  $("mail").addEventListener("keydown", (event) => { if (event.key === "Enter") sendCode(); });
+
+  $("verify").addEventListener("click", async () => {
+    const code = $("code").value.trim();
+    if (!/^\d{6}$/.test(code)) { say("m3", "숫자 6자리를 입력해 주세요."); return; }
+    $("verify").disabled = true;
+    say("m3", "확인하는 중이에요…", true);
+    try {
+      await confirmCode({ code });
+      clearInterval(ticker);
+      say("m3", "");
+      await showDone();
+    } catch (error) {
+      say("m3", messageOf(error));
+    } finally {
+      $("verify").disabled = false;
+    }
+  });
+  $("code").addEventListener("input", () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); });
+  $("code").addEventListener("keydown", (event) => { if (event.key === "Enter") $("verify").click(); });
+
+  watchAuth(async (next) => {
+    user = next;
+    if (!user) { show(1); return; }
+    $("who").textContent = user.email ? `${user.email} 로 로그인했어요.` : "";
+    if (current >= 3) return;
+    try {
+      const verification = await readVerification(user.uid);
+      if (verification?.valid) { await showDone(); return; }
+    } catch { /* 읽지 못해도 인증 단계로 보낸다 */ }
+    show(2);
+  });
+</script>
+</body>
+</html>
