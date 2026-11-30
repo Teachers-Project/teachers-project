@@ -1,6 +1,6 @@
 # record-helper (생기부 문장 다듬기, 초안)
 
-record.teachers.me.kr 용 1단계 프론트엔드입니다.
+record.teacher.me.kr 용 1단계 프론트엔드입니다.
 
 ## 원칙
 - 교사가 직접 쓴 문장을 다듬기만 합니다. 새 문장을 생성하지 않습니다.
