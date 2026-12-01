@@ -59,6 +59,11 @@
 .adm .note{margin-top:14px;font-size:13px;font-weight:600;color:var(--ink-2);min-height:1.5em}
 .adm .note.err{color:var(--red)}
 
+.nform{margin-top:24px;max-width:640px}
+.nform .chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400;color:var(--ink)}
+.nform .chk input{width:18px;height:18px;margin:0;accent-color:var(--red)}
+.nform textarea{min-height:160px}
+
 @media(max-width:900px){
   .adm{flex-direction:column}
   .adm .side{width:auto;border-right:0;border-bottom:1px solid var(--rule);padding:20px;gap:12px}

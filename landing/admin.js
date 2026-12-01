@@ -6,7 +6,8 @@ import {
 import { db, messageOf, watchAuth } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user: null, posts: [], open: null };
+const state = { user: null, posts: [], open: null, notices: [], editing: null };
+const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제" };
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -118,9 +119,9 @@ function renderReports() {
   }
 }
 
-async function log(action, post) {
+async function log(action, post, targetType = "post") {
   await addDoc(collection(db, "moderationLog"), {
-    adminUid: state.user.uid, action, targetType: "post", targetId: post.id, title: post.title || "", createdAt: serverTimestamp()
+    adminUid: state.user.uid, action, targetType, targetId: post.id, title: post.title || "", createdAt: serverTimestamp()
   });
 }
 
@@ -170,18 +171,104 @@ async function loadLog() {
   for (const it of items) {
     rows.append(h("tr", {},
       h("td", { class: "n" }, stamp(it.createdAt)),
-      h("td", { class: "st" + (it.action === "delete" ? " hid" : "") }, it.action === "delete" ? "삭제" : "복구"),
+      h("td", { class: "st" + (String(it.action).endsWith("delete") ? " hid" : "") }, ACTION_LABEL[it.action] || it.action),
       h("td", { class: "t" }, it.title || it.targetId)));
   }
 }
 
+// ---------- 공지 관리 ----------
+async function loadNotices() {
+  try {
+    const snap = await getDocs(query(collection(db, "notices"), orderBy("createdAt", "desc"), limit(100)));
+    state.notices = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    state.notices = [];
+    nsay(messageOf(error) || "공지를 불러오지 못했어요.", true);
+  }
+  renderNotices();
+}
+
+function nsay(text, bad) { $("nNote").textContent = text; $("nNote").className = "note" + (bad ? " err" : ""); }
+
+function resetNoticeForm() {
+  state.editing = null;
+  $("nTitle").value = ""; $("nBody").value = ""; $("nPin").checked = false;
+  $("nSave").textContent = "공지 올리기"; $("nCancel").hidden = true;
+  $("nCount").textContent = "0 / 3000";
+}
+
+function renderNotices() {
+  const items = state.notices;
+  $("nSec").textContent = `올린 공지 ${items.length}건`;
+  $("noticeEmpty").hidden = items.length > 0;
+  const rows = $("noticeRows");
+  rows.replaceChildren();
+  for (const n of items) {
+    rows.append(h("tr", {},
+      h("td", { class: "t" }, h("span", { class: "tt" }, n.title), h("small", {}, stamp(n.createdAt))),
+      h("td", { class: "st" + (n.pinned ? " hid" : "") }, n.pinned ? "고정" : "-"),
+      h("td", { class: "acts" },
+        h("button", { type: "button", onclick: () => {
+          state.editing = n;
+          $("nTitle").value = n.title; $("nBody").value = n.body; $("nPin").checked = n.pinned === true;
+          $("nSave").textContent = "수정 저장"; $("nCancel").hidden = false;
+          $("nCount").textContent = `${n.body.length} / 3000`;
+          $("nTitle").focus(); nsay("");
+        } }, "수정"),
+        h("button", { type: "button", class: "del", onclick: () => removeNotice(n) }, "삭제"))));
+  }
+}
+
+async function saveNotice() {
+  const title = $("nTitle").value.trim(), body = $("nBody").value.trim();
+  if (!title || !body) return nsay("제목과 내용을 모두 적어 주세요.", true);
+  $("nSave").disabled = true;
+  try {
+    if (state.editing) {
+      await updateDoc(doc(db, "notices", state.editing.id), { title, body, pinned: $("nPin").checked, createdAt: state.editing.createdAt });
+      await log("notice-update", { id: state.editing.id, title }, "notice");
+      nsay("공지를 고쳤어요.");
+    } else {
+      const ref = await addDoc(collection(db, "notices"), { title, body, pinned: $("nPin").checked, createdAt: serverTimestamp() });
+      await log("notice-create", { id: ref.id, title }, "notice");
+      nsay("공지를 올렸어요.");
+    }
+    resetNoticeForm();
+    await loadNotices();
+  } catch (error) {
+    nsay(messageOf(error) || "저장하지 못했어요.", true);
+  } finally {
+    $("nSave").disabled = false;
+  }
+}
+
+async function removeNotice(n) {
+  if (!(await confirmDialog("이 공지를 삭제할까요?", "삭제한 공지는 되돌릴 수 없어요. 처리 기록은 남습니다.", "삭제"))) return;
+  try {
+    await log("notice-delete", n, "notice");
+    await deleteDoc(doc(db, "notices", n.id));
+    if (state.editing?.id === n.id) resetNoticeForm();
+    nsay("공지를 삭제했어요.");
+    await loadNotices();
+  } catch (error) {
+    nsay(messageOf(error) || "삭제하지 못했어요.", true);
+  }
+}
+
+$("nSave").addEventListener("click", saveNotice);
+$("nCancel").addEventListener("click", () => { resetNoticeForm(); nsay(""); });
+$("nBody").addEventListener("input", () => { $("nCount").textContent = `${$("nBody").value.length} / 3000`; });
+resetNoticeForm();
+
 function show(view) {
-  const reports = view === "reports";
-  $("vReports").hidden = !reports;
-  $("vLog").hidden = reports;
-  $("mReports").setAttribute("aria-current", String(reports));
-  $("mLog").setAttribute("aria-current", String(!reports));
-  if (reports) loadReports(); else loadLog();
+  for (const [name, id, btn] of [["reports", "vReports", "mReports"], ["notices", "vNotices", "mNotices"], ["log", "vLog", "mLog"]]) {
+    $(id).hidden = name !== view;
+    $(btn).setAttribute("aria-current", String(name === view));
+  }
+  if (view === "reports") loadReports();
+  else if (view === "notices") loadNotices();
+  else loadLog();
 }
 $("mReports").addEventListener("click", () => show("reports"));
+$("mNotices").addEventListener("click", () => show("notices"));
 $("mLog").addEventListener("click", () => show("log"));

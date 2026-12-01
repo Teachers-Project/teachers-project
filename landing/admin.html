@@ -26,6 +26,7 @@
     </div>
     <nav class="menu" aria-label="관리 메뉴">
       <button type="button" id="mReports" aria-current="true">신고 관리 <span class="badge" id="badge" hidden></span></button>
+      <button type="button" id="mNotices" aria-current="false">공지 관리</button>
       <button type="button" id="mLog" aria-current="false">관리 기록</button>
     </nav>
     <div class="foot">
@@ -50,6 +51,31 @@
       </div>
       <p class="empty" id="reportEmpty" hidden>신고가 들어온 글이 없어요.</p>
       <p class="note" id="reportNote" role="status"></p>
+    </section>
+
+    <section id="vNotices" hidden>
+      <h1>공지 관리</h1>
+      <p class="sub">교사들에게 전하는 공지입니다. 게시판의 공지 탭과 알림에 나타나요.</p>
+
+      <div class="form nform">
+        <div><label for="nTitle">제목</label><input type="text" id="nTitle" maxlength="80" autocomplete="off" /></div>
+        <div><label for="nBody">내용</label><textarea id="nBody" maxlength="3000"></textarea><p class="count" id="nCount"></p></div>
+        <label class="chk"><input type="checkbox" id="nPin" /> 상단에 고정</label>
+        <div class="row2">
+          <button type="button" class="btn" id="nSave">공지 올리기</button>
+          <button type="button" class="btn ghost" id="nCancel" hidden>수정 취소</button>
+        </div>
+        <p class="note" id="nNote" role="status"></p>
+      </div>
+
+      <h2 class="sec" id="nSec">올린 공지</h2>
+      <div class="scroll">
+        <table class="tbl">
+          <thead><tr><th scope="col">공지</th><th scope="col">고정</th><th scope="col"><span class="vh">처리</span></th></tr></thead>
+          <tbody id="noticeRows"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="noticeEmpty" hidden>아직 올린 공지가 없어요.</p>
     </section>
 
     <section id="vLog" hidden>

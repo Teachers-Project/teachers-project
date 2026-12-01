@@ -20,10 +20,12 @@
     <nav aria-label="게시판 메뉴">
       <button type="button" id="navAll" class="on">게시판</button>
       <button type="button" id="navMine" hidden>내 글</button>
+      <button type="button" id="navBell" hidden aria-haspopup="true" aria-expanded="false">알림<span class="dot" id="bellN" hidden></span></button>
       <a href="/admin" id="navAdmin" hidden>관리</a>
       <a href="./">처음으로</a>
       <a href="/logout" id="navOut" hidden>로그아웃</a>
     </nav>
+  <div class="bellpanel" id="bellPanel" hidden></div>
   </header>
 
   <section class="gate" id="gate">
@@ -32,6 +34,12 @@
   </section>
 
   <div id="app" hidden>
+    <div class="renew" id="renew" hidden>
+      <span class="lab">인증 만료 예정</span>
+      <span class="msg" id="renewMsg"></span>
+      <a href="/signup?renew=1">다시 인증하기</a>
+      <button type="button" id="renewX">닫기</button>
+    </div>
     <div class="head">
       <div>
         <h2>교사들의 이야기</h2>
@@ -44,6 +52,7 @@
       <button type="button" data-cat="" aria-pressed="true">전체</button>
       <button type="button" data-cat="질문" aria-pressed="false">질문</button>
       <button type="button" data-cat="자유" aria-pressed="false">자유</button>
+      <button type="button" data-cat="공지" aria-pressed="false">공지</button>
     </div>
 
     <div class="cols" id="cols" data-view="list">
