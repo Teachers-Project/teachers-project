@@ -195,7 +195,7 @@
     if (current >= 3) return;
     try {
       const verification = await readVerification(user.uid);
-      if (verification?.valid) { await showDone(); return; }
+      if (verification?.valid && !new URLSearchParams(location.search).has("renew")) { await showDone(); return; }
     } catch { /* 읽지 못해도 인증 단계로 보낸다 */ }
     show(2);
   });
