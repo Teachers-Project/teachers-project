@@ -162,9 +162,9 @@ function renderRows() {
       onclick: () => (p.notice ? openNotice(p) : openPost(p.id))
     },
       h("span", { class: "cat" + (p.category === "질문" || p.notice ? " q" : "") }, p.category),
-      h("span", { class: "title" }, hid ? "신고 누적으로 가려진 글입니다" : p.title),
+      h("span", { class: "title" }, hid ? (p.authorUid === state.user?.uid ? `가려짐 · ${p.title}` : "신고 누적으로 가려진 글입니다") : p.title),
       snip ? h("span", { class: "snip" }, snip) : null,
-      h("span", { class: "meta" }, `${p.notice ? "운영자" : anon(p.authorUid, p.id)} · ${when(p.createdAt)}`)));
+      h("span", { class: "meta" }, `${p.notice ? "운영자" : anon(p.authorUid, p.id)} · ${when(p.createdAt)}${p.commentCount > 0 ? ` · ${p.category === "질문" ? "답변" : "댓글"} ${p.commentCount}` : ""}`)));
   }
 }
 
@@ -214,7 +214,8 @@ async function renderDetail(post) {
   const replies = h("div", { class: "replies" });
   pane.replaceChildren(
     backButton(),
-    h("h2", {}, post.hidden === true ? "신고 누적으로 가려진 글입니다" : post.title),
+    h("h2", {}, post.title),
+    post.hidden === true ? h("p", { class: "note err" }, "신고가 쌓여 다른 교사에게는 보이지 않아요. 운영자가 검토합니다.") : null,
     h("p", { class: "meta" }, `${post.category} · ${anon(post.authorUid, post.id)}${mineOwn ? " (나)" : ""} · ${when(post.createdAt)}`),
     h("p", { class: "text" }, post.body),
     acts, note, replies);
@@ -250,7 +251,7 @@ async function report(post, say) {
 async function loadReplies(post, box) {
   let items = [];
   try {
-    const snap = await getDocs(query(collection(db, "posts", post.id, "comments"), orderBy("createdAt", "asc")));
+    const snap = await getDocs(query(collection(db, "posts", post.id, "comments"), where("hidden", "==", false), orderBy("createdAt", "asc")));
     items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (error) {
     box.replaceChildren(h("p", { class: "note err" }, messageOf(error) || "답변을 불러오지 못했어요."));
@@ -262,6 +263,20 @@ async function loadReplies(post, box) {
     const own = c.authorUid === state.user.uid;
     const label = c.authorUid === post.authorUid ? "글쓴이" : anon(c.authorUid, post.id);
     const by = h("div", { class: "by" }, h("span", {}, `${label}${own ? " (나)" : ""} · ${when(c.createdAt)}`));
+    if (!own) {
+      const rbtn = h("button", { type: "button" }, "신고");
+      rbtn.addEventListener("click", async () => {
+        rbtn.disabled = true;
+        try {
+          const { data } = await reportContent({ type: "comment", id: c.id, postId: post.id });
+          rbtn.textContent = data?.duplicate ? "이미 신고함" : "신고함";
+        } catch (error) {
+          rbtn.disabled = false;
+          rbtn.textContent = "신고 실패";
+        }
+      });
+      by.append(rbtn);
+    }
     if (own || state.admin) {
       by.append(h("button", { type: "button", onclick: async () => {
         if (!(await confirmDialog(`${word}을 삭제할까요?`, "삭제한 내용은 되돌릴 수 없어요.", "삭제"))) return;
@@ -277,7 +292,7 @@ async function loadReplies(post, box) {
     if (!body) return;
     send.disabled = true;
     try {
-      await addDoc(collection(db, "posts", post.id, "comments"), { authorUid: state.user.uid, body, createdAt: serverTimestamp() });
+      await addDoc(collection(db, "posts", post.id, "comments"), { authorUid: state.user.uid, body, hidden: false, reportCount: 0, createdAt: serverTimestamp() });
       await loadReplies(post, box);
     } catch (error) {
       send.disabled = false;
