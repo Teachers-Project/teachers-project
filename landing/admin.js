@@ -1,12 +1,12 @@
 // 관리자 화면. 신고된 글 보기, 복구, 삭제, 관리 기록. admin 클레임이 있는 계정만 들어온다.
 // 규칙(firestore.rules)이 최종 판단을 하며, 이 화면은 관리자가 아니면 아무것도 보여 주지 않는다.
 import {
-  addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { adminDeleteAccount, db, messageOf, watchAuth } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user: null, posts: [], open: null, notices: [], editing: null };
+const state = { user: null, posts: [], comments: [], open: null, notices: [], editing: null };
 const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제", "account-delete": "계정 삭제" };
 
 function h(tag, attrs = {}, ...kids) {
@@ -77,12 +77,78 @@ async function loadReports() {
     note.textContent = messageOf(error) || "목록을 불러오지 못했어요.";
     note.className = "note err";
   }
+  await loadCommentReports();
   renderReports();
 }
 
+// 답변 신고: reports에서 모아 대상 답변을 하나씩 읽는다(최대 50개).
+async function loadCommentReports() {
+  state.comments = [];
+  try {
+    const snap = await getDocs(query(collection(db, "reports"), where("type", "==", "comment"), limit(300)));
+    const groups = new Map();
+    for (const d of snap.docs) {
+      const r = d.data();
+      if (!groups.has(r.targetId)) groups.set(r.targetId, { id: r.targetId, postId: r.postId });
+    }
+    for (const g of [...groups.values()].slice(0, 50)) {
+      try {
+        const c = await getDoc(doc(db, "posts", g.postId, "comments", g.id));
+        if (c.exists()) state.comments.push({ id: g.id, postId: g.postId, ...c.data() });
+      } catch { /* 읽지 못한 답변은 건너뛴다 */ }
+    }
+    state.comments.sort((x, y) => (y.reportCount || 0) - (x.reportCount || 0));
+  } catch { state.comments = []; }
+}
+
+function renderCommentReports() {
+  const rows = $("cReportRows");
+  rows.replaceChildren();
+  $("cSecTitle").textContent = `답변 신고 ${state.comments.length}건`;
+  $("cReportEmpty").hidden = state.comments.length > 0;
+  for (const c of state.comments) {
+    const isHidden = c.hidden === true;
+    rows.append(h("tr", {},
+      h("td", { class: "t" }, h("span", {}, String(c.body || "").slice(0, 120)), h("small", {}, `작성 ${stamp(c.createdAt)}${isHidden ? ` · 가려짐 ${stamp(c.hiddenAt)}` : ""}`)),
+      h("td", { class: "n" }, `${c.reportCount || 0}건`),
+      h("td", { class: "st" + (isHidden ? " hid" : "") }, isHidden ? "가려짐" : "접수"),
+      h("td", { class: "acts" },
+        h("button", { type: "button", disabled: !isHidden, onclick: () => restoreComment(c) }, "복구"),
+        h("button", { type: "button", class: "del", onclick: () => removeComment(c) }, "삭제"),
+        h("button", { type: "button", class: "del", onclick: () => removeAccount(c) }, "계정 삭제"))));
+  }
+}
+
+async function restoreComment(c) {
+  if (!(await confirmDialog("이 답변을 다시 보이게 할까요?", "신고 수는 0으로 돌아갑니다.", "복구"))) return;
+  const note = $("reportNote");
+  try {
+    await updateDoc(doc(db, "posts", c.postId, "comments", c.id), { hidden: false, reportCount: 0 });
+    await log("restore", { id: c.id, title: String(c.body || "").slice(0, 40) }, "comment");
+    note.textContent = "답변을 복구했어요."; note.className = "note";
+    await loadReports();
+  } catch (error) {
+    note.textContent = messageOf(error) || "복구하지 못했어요."; note.className = "note err";
+  }
+}
+
+async function removeComment(c) {
+  if (!(await confirmDialog("이 답변을 삭제할까요?", "삭제한 답변은 되돌릴 수 없어요. 처리 기록은 남습니다.", "삭제"))) return;
+  const note = $("reportNote");
+  try {
+    await log("delete", { id: c.id, title: String(c.body || "").slice(0, 40) }, "comment");
+    await deleteDoc(doc(db, "posts", c.postId, "comments", c.id));
+    note.textContent = "답변을 삭제했어요."; note.className = "note";
+    await loadReports();
+  } catch (error) {
+    note.textContent = messageOf(error) || "삭제하지 못했어요."; note.className = "note err";
+  }
+}
+
 function renderReports() {
+  renderCommentReports();
   const posts = state.posts;
-  const hidden = posts.filter((p) => p.hidden === true).length;
+  const hidden = posts.filter((p) => p.hidden === true).length + state.comments.filter((c) => c.hidden === true).length;
   const waiting = posts.length - hidden;
   const total = posts.reduce((n, p) => n + (p.reportCount || 0), 0);
 
@@ -178,7 +244,7 @@ async function loadLog() {
 }
 
 async function removeAccount(p) {
-  if (!(await confirmDialog("작성자 계정을 삭제할까요?", "이 글을 쓴 교사의 계정과 모든 글·답변·인증 기록이 지워지고, 되돌릴 수 없어요. 같은 사람이 다시 가입할 수는 있어요.", "계정 삭제"))) return;
+  if (!(await confirmDialog("작성자 계정을 삭제할까요?", "이 글을 쓴 교사의 계정과 모든 글·답변·인증 기록이 지워지고, 되돌릴 수 없어요. 같은 구글 계정으로는 다시 가입할 수 없어요.", "계정 삭제"))) return;
   const note = $("reportNote");
   try {
     await adminDeleteAccount({ uid: p.authorUid });
