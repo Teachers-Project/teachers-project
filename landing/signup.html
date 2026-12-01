@@ -43,6 +43,14 @@
         <input id="mail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="이름@sen.go.kr" />
         <p class="hint">예: @sen.go.kr, @goe.go.kr처럼 시·도 교육청 공직 메일만 쓸 수 있어요. 개인 메일은 안 돼요.</p>
       </div>
+      <fieldset class="consent">
+        <legend>가입 동의</legend>
+        <label class="chk"><input type="checkbox" id="cAll" /><span><b>전체 동의</b></span></label>
+        <label class="chk"><input type="checkbox" class="c" id="cTerms" /><span>(필수) <a href="/terms" target="_blank" rel="noopener">이용약관</a>에 동의합니다.</span></label>
+        <label class="chk"><input type="checkbox" class="c" id="cPriv" /><span>(필수) <a href="/privacy" target="_blank" rel="noopener">개인정보 수집·이용</a>에 동의합니다.</span></label>
+        <label class="chk"><input type="checkbox" class="c" id="cAge" /><span>(필수) 만 14세 이상입니다.</span></label>
+        <p class="hint">받는 정보: 구글 계정 이메일·이름, 교육청 메일(인증 확인 뒤 삭제, 도메인만 보관). 목적: 로그인과 교사 인증, 게시판 운영. 보관: 탈퇴할 때까지. 동의하지 않으면 교사 인증과 게시판을 이용할 수 없습니다.</p>
+      </fieldset>
       <button class="btn" id="send" type="button">인증번호 받기 <span aria-hidden="true">→</span></button>
       <p class="msg" id="m2" role="alert"></p>
     </section>
@@ -77,7 +85,7 @@
       </div>
     </section>
 
-    <p class="fine">메일 주소 전체는 저장하지 않고, 교육청 도메인(예: sen.go.kr)과 인증 시각만 남깁니다. 만료 14일 전에 다시 인증하라고 알려 드릴 예정이에요.</p>
+    <p class="fine">메일 주소 전체는 저장하지 않고, 교육청 도메인(예: sen.go.kr)과 인증 시각만 남깁니다. 만료 14일 전에 다시 인증하라고 알려 드릴 예정이에요.<br />개인정보 보호책임자: 원병선 · <a href="/terms">이용약관</a> · <a href="/privacy">개인정보 처리방침</a></p>
   </main>
 </div>
 
@@ -86,6 +94,7 @@
 
   const $ = (id) => document.getElementById(id);
   const sections = { 1: $("s1"), 2: $("s2"), 3: $("s3"), 4: $("s4") };
+  const CONSENT_VERSION = "2026-12-01";
   let user = null;
   let current = 1;
   let ticker = null;
@@ -122,6 +131,10 @@
 
   async function sendCode() {
     const mail = $("mail").value.trim().toLowerCase();
+    if (!$("cTerms").checked || !$("cPriv").checked || !$("cAge").checked) {
+      say("m2", "필수 항목에 모두 동의해 주세요.");
+      return false;
+    }
     if (!isTeacherMail(mail)) {
       say("m2", "교육청 공직 메일 주소를 입력해 주세요. 예: 이름@sen.go.kr");
       return false;
@@ -129,7 +142,7 @@
     $("send").disabled = true; $("again").disabled = true;
     say("m2", "인증번호를 보내는 중이에요…", true);
     try {
-      const result = await requestCode({ email: mail });
+      const result = await requestCode({ email: mail, consent: { terms: true, privacy: true, age14: true, version: CONSENT_VERSION } });
       const seconds = Number(result.data?.expiresInSeconds || 300);
       resendAt = Date.now() + 60 * 1000;
       expireAt = Date.now() + seconds * 1000;
@@ -164,6 +177,10 @@
     try { await signInWithGoogle(); } catch (error) { say("m1", messageOf(error)); }
     $("google").disabled = false;
   });
+
+  const boxes = [...document.querySelectorAll(".c")];
+  $("cAll").addEventListener("change", () => boxes.forEach((b) => { b.checked = $("cAll").checked; }));
+  boxes.forEach((b) => b.addEventListener("change", () => { $("cAll").checked = boxes.every((x) => x.checked); }));
 
   $("send").addEventListener("click", sendCode);
   $("again").addEventListener("click", sendCode);
