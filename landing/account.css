@@ -69,3 +69,27 @@ h1{font-family:var(--serif);font-weight:900;font-size:clamp(28px,4.4vw,42px);lin
 .links a{border-bottom:2px solid var(--ink);padding-bottom:2px}
 .links a:hover{color:var(--red);border-color:var(--red)}
 .fine{margin-top:34px;padding-top:14px;border-top:1px dashed var(--rule);font-size:13px;color:var(--ink-3)}
+
+/* 이용약관·개인정보 처리 안내 */
+.doc{padding-top:clamp(36px,7vw,64px);padding-bottom:clamp(40px,6vw,64px)}
+.doc h2{margin-top:36px;padding-top:14px;border-top:1px solid var(--rule);font-family:var(--serif);font-weight:900;font-size:20px;letter-spacing:-.03em;line-height:1.4}
+.doc h2:first-of-type{margin-top:32px}
+.doc p{margin-top:10px;color:var(--ink-2);font-size:15px;line-height:1.8}
+.doc ul{margin-top:10px;padding-left:1.2em;color:var(--ink-2);font-size:15px;line-height:1.8}
+.doc li+li{margin-top:4px}
+.doc a{border-bottom:1px solid var(--ink-3);color:var(--ink)}
+.doc a:hover{color:var(--red);border-color:var(--red)}
+.kv{width:100%;margin-top:12px;border-collapse:collapse;font-size:14px;line-height:1.6}
+.kv th{padding:8px 12px 8px 0;text-align:left;font-size:12px;font-weight:600;color:var(--ink-3);border-bottom:1px solid var(--ink)}
+.kv td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--ink-2)}
+.kv td:first-child{white-space:nowrap;color:var(--ink);font-weight:600}
+@media(max-width:560px){.kv td:first-child{white-space:normal}}
+.fine a{border-bottom:1px solid var(--ink-3)}
+.fine a:hover{color:var(--red);border-color:var(--red)}
+
+.consent{margin:26px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--rule)}
+.consent legend{padding:0 8px 0 0;font-size:13px;font-weight:600;color:var(--ink-3)}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:15px;color:var(--ink);cursor:pointer}
+.chk input{flex:none;width:18px;height:18px;margin-top:2px;accent-color:var(--ink)}
+.chk a{border-bottom:1px solid var(--ink-3)}
+.consent .hint{margin-top:12px}

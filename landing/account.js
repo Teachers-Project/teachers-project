@@ -63,6 +63,8 @@ export async function readVerification(uid) {
 export const requestCode = httpsCallable(functions, "sendTeacherCode");
 export const confirmCode = httpsCallable(functions, "verifyTeacherCode");
 export const reportContent = httpsCallable(functions, "reportContent");
+export const deleteMyAccount = httpsCallable(functions, "deleteMyAccount");
+export const adminDeleteAccount = httpsCallable(functions, "adminDeleteAccount");
 
 // 서버가 한국어로 보낸 안내는 그대로 보여 주고, 그 밖의 오류는 일반 문구로 바꾼다.
 export function messageOf(error) {

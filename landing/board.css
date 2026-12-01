@@ -150,3 +150,7 @@ dialog.confirm .btn{min-width:88px;display:inline-flex;align-items:center;justif
 .renew button{color:var(--ink-3)}
 .renew a:hover,.renew button:hover{color:var(--red)}
 @media(max-width:900px){.renew a,.renew button{min-height:44px}}
+
+.legal{margin-top:auto;display:flex;flex-wrap:wrap;gap:4px 20px;padding-top:20px;border-top:1px solid var(--rule);font-size:13px;color:var(--ink-3)}
+.legal a{display:inline-flex;align-items:center;min-height:36px}
+.legal a:hover{color:var(--red)}

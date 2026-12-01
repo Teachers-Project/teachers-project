@@ -3,11 +3,11 @@
 import {
   addDoc, collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import { db, messageOf, watchAuth } from "./account.js";
+import { adminDeleteAccount, db, messageOf, watchAuth } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
 const state = { user: null, posts: [], open: null, notices: [], editing: null };
-const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제" };
+const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제", "account-delete": "계정 삭제" };
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -112,7 +112,8 @@ function renderReports() {
       h("td", { class: "st" + (isHidden ? " hid" : "") }, isHidden ? "가려짐" : "접수"),
       h("td", { class: "acts" },
         h("button", { type: "button", disabled: !isHidden, onclick: () => restore(p) }, "복구"),
-        h("button", { type: "button", class: "del", onclick: () => remove(p) }, "삭제"))));
+        h("button", { type: "button", class: "del", onclick: () => remove(p) }, "삭제"),
+        h("button", { type: "button", class: "del", onclick: () => removeAccount(p) }, "계정 삭제"))));
     if (opened) {
       rows.append(h("tr", { class: "body" }, h("td", { colspan: "4" }, h("p", {}, p.body || ""))));
     }
@@ -173,6 +174,19 @@ async function loadLog() {
       h("td", { class: "n" }, stamp(it.createdAt)),
       h("td", { class: "st" + (String(it.action).endsWith("delete") ? " hid" : "") }, ACTION_LABEL[it.action] || it.action),
       h("td", { class: "t" }, it.title || it.targetId)));
+  }
+}
+
+async function removeAccount(p) {
+  if (!(await confirmDialog("작성자 계정을 삭제할까요?", "이 글을 쓴 교사의 계정과 모든 글·답변·인증 기록이 지워지고, 되돌릴 수 없어요. 같은 사람이 다시 가입할 수는 있어요.", "계정 삭제"))) return;
+  const note = $("reportNote");
+  try {
+    await adminDeleteAccount({ uid: p.authorUid });
+    note.textContent = "작성자 계정을 삭제했어요."; note.className = "note";
+    state.open = null;
+    await loadReports();
+  } catch (error) {
+    note.textContent = messageOf(error) || "계정을 삭제하지 못했어요."; note.className = "note err";
   }
 }
 
