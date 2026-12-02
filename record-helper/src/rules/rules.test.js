@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countBytes } from "./bytes.js";
+import { byteStatus, countBytes } from "./bytes.js";
 import { checkSentence } from "./checks.js";
 import { countChars, fieldsFor } from "./limits.js";
 
@@ -121,4 +121,43 @@ test("자격증: 고등은 자격증 항목에만 허용하므로 본문에서�
   const s = "한국사능력검정 자격증을 취득함";
   assert.ok(checkSentence(s, "middle").prohibited.length > 0);
   assert.equal(checkSentence(s, "high").prohibited.length, 0);
+});
+
+test("방과후학교 활동은 금지하되 방과후학교스포츠클럽은 통과한다", () => {
+  assert.ok(checkSentence("방과후학교 수업에서 우수한 성취를 보임.", "middle").prohibited.length > 0);
+  assert.equal(checkSentence("방과후학교스포츠클럽 활동에 성실히 참여함.", "middle").prohibited.length, 0);
+});
+
+test("K-MOOC 수강 사실은 모든 학교급에서 금지한다", () => {
+  for (const level of ["elementary", "middle", "high"]) {
+    assert.ok(checkSentence("K-MOOC 강좌를 수강함.", level).prohibited.length > 0);
+  }
+});
+
+test("영역 상한은 바이트로 바꿔 비교한다 (한글 500자 = 1,500바이트)", () => {
+  const ok = byteStatus(1500, 500);
+  assert.equal(ok.maxBytes, 1500);
+  assert.equal(ok.over, false);
+  assert.equal(ok.remaining, 0);
+  const over = byteStatus(1503, 500);
+  assert.equal(over.over, true);
+  assert.equal(over.remaining, -3);
+});
+
+test("영문·숫자가 섞이면 글자 수보다 바이트가 적게 든다", () => {
+  assert.equal(countBytes("abc123"), 6);
+  assert.equal(byteStatus(6, 300).over, false);
+});
+
+test("상한이 없는 영역은 초과로 보지 않는다", () => {
+  const s = byteStatus(99999, null);
+  assert.equal(s.over, false);
+  assert.equal(s.maxBytes, null);
+});
+
+test("경고 근거에 기재요령 쪽수가 붙는다", () => {
+  const r = checkSentence("토익 900점을 받음", "middle");
+  assert.match(r.prohibited[0].source, /18쪽/);
+  const mooc = checkSentence("K-MOOC 강좌를 수강함.", "high");
+  assert.match(mooc.prohibited[0].source, /118쪽/);
 });

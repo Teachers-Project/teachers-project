@@ -31,7 +31,12 @@ const STUDENT_PATTERNS = [
 
 const LEVEL_NAME = { elementary: "초등학교", middle: "중학교", high: "고등학교" };
 
-const SRC = (level, item) => `${LEVEL_NAME[level]} 기재요령 작성 시 유의사항 3항 ${item}`;
+// 기재요령 '작성 시 유의사항' 3항의 목별 쪽수(초·중·고 모두 같다). 가~카목은 18쪽, 타·파목은 19쪽.
+const NOTICE_PAGE = { 가목: 18, 나목: 18, 다목: 18, 라목: 18, 마목: 18, 바목: 18, 사목: 18, 아목: 18, 자목: 18, 차목: 18, 카목: 18, 타목: 19, 파목: 19 };
+// 교과학습발달상황 '세부능력 및 특기사항' 입력 불가 항목(K-MOOC, 방과후학교 등)이 있는 쪽
+const SUBJECT_NOTE_PAGE = { elementary: 100, middle: 104, high: 118 };
+
+const SRC = (level, item) => `${LEVEL_NAME[level]} 기재요령 ${NOTICE_PAGE[item]}쪽 · 작성 시 유의사항 3항 ${item}`;
 
 // 학교급에 따라 달라지는 대회 조항 (나목)
 const CONTEST_RULE = {
@@ -74,6 +79,9 @@ function prohibitedRules(level) {
     { re: /특허|실용신안|상표\s*등록|디자인\s*(출원|등록)|지식재산권/, reason: "지식재산권 출원·등록 사실은 기재할 수 없습니다.", source: SRC(level, "아목") },
     { re: /어학연수|해외\s*(봉사|연수|체험|활동)|해외\s*여행/, reason: "해외 활동실적(어학연수·해외 봉사 등)은 기재할 수 없습니다.", source: SRC(level, "자목") },
     { re: /(부모|아버지|어머니|부친|모친|친척).{0,10}(직업|직장|회사|의사|변호사|교수|사업|공무원)/, reason: "부모의 사회·경제적 지위를 암시하는 내용은 기재할 수 없습니다.", source: SRC(level, "차목") },
+    // 2026 기재요령: 교과학습발달상황 입력 불가 항목(초·중·고 공통). 행동특성 및 종합의견에도 입력할 수 없다.
+    { re: /K-?MOOC|MOOC|KOCW/i, reason: "K-MOOC, MOOC, KOCW 관련 사항은 기재할 수 없습니다.", source: `${LEVEL_NAME[level]} 기재요령 ${SUBJECT_NOTE_PAGE[level]}쪽 · 교과학습발달상황 입력 불가 항목` },
+    { re: /방과\s*후\s*학교(?!\s*스포츠)/, reason: "방과후학교 활동은 기재할 수 없습니다. (방과후학교스포츠클럽은 동아리활동에 입력)", source: `${LEVEL_NAME[level]} 기재요령 ${SUBJECT_NOTE_PAGE[level]}쪽 · 교과학습발달상황 입력 불가 항목` },
     { re: /장학생|장학금/, reason: "장학생·장학금 관련 내용은 기재할 수 없습니다.", source: SRC(level, "카목") },
     { re: /[가-힣A-Za-z]+대학교/, reason: "구체적인 특정 대학명은 기재할 수 없습니다.", source: SRC(level, "타목") },
     { re: /나이키|아디다스|뉴발란스|삼성|애플|유튜브|유튜버|인스타그램|[가-힣A-Za-z]+학원/,

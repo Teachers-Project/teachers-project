@@ -27,7 +27,7 @@ if (["localhost", "127.0.0.1"].includes(location.hostname)) {
 }
 
 // 서버(functions/lib/domains.js)와 같은 목록. 입력 단계에서 바로 알려 주려고 두고, 최종 판단은 서버가 한다.
-export const TEACHER_DOMAINS = ["sen.go.kr","pen.go.kr","dge.go.kr","ice.go.kr","gen.go.kr","dje.go.kr","use.go.kr","sje.go.kr","goe.go.kr","kwe.go.kr","cbe.go.kr","cne.go.kr","jbe.go.kr","jne.go.kr","gbe.kr","gne.go.kr","jje.go.kr","korea.kr"];
+export const TEACHER_DOMAINS = ["sen.go.kr","pen.go.kr","dge.go.kr","ice.go.kr","gen.go.kr","dje.go.kr","use.go.kr","sje.go.kr","goe.go.kr","kwe.go.kr","gwe.go.kr","cbe.go.kr","cne.go.kr","jbe.go.kr","jbedu.kr","jne.go.kr","jge.go.kr","gbe.kr","gne.go.kr","jje.go.kr","korea.kr"];
 
 export function isTeacherMail(value) {
     const mail = String(value || "").trim().toLowerCase();
@@ -65,6 +65,8 @@ export const confirmCode = httpsCallable(functions, "verifyTeacherCode");
 export const reportContent = httpsCallable(functions, "reportContent");
 export const deleteMyAccount = httpsCallable(functions, "deleteMyAccount");
 export const adminDeleteAccount = httpsCallable(functions, "adminDeleteAccount");
+export const adminListMembers = httpsCallable(functions, "adminListMembers");
+export const adminSetVerification = httpsCallable(functions, "adminSetVerification");
 
 // 서버가 한국어로 보낸 안내는 그대로 보여 주고, 그 밖의 오류는 일반 문구로 바꾼다.
 export function messageOf(error) {

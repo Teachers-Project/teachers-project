@@ -3,11 +3,11 @@
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import { adminDeleteAccount, db, messageOf, watchAuth } from "./account.js";
+import { adminDeleteAccount, adminListMembers, adminSetVerification, db, messageOf, watchAuth } from "./account.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { user: null, posts: [], comments: [], open: null, notices: [], editing: null };
-const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제", "account-delete": "계정 삭제" };
+const state = { user: null, posts: [], comments: [], open: null, notices: [], editing: null, members: [], memberTotal: 0 };
+const ACTION_LABEL = { restore: "글 복구", delete: "글 삭제", "notice-create": "공지 등록", "notice-update": "공지 수정", "notice-delete": "공지 삭제", "account-delete": "계정 삭제", "verify-extend": "인증 연장", "verify-revoke": "인증 해제" };
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -340,15 +340,97 @@ $("nCancel").addEventListener("click", () => { resetNoticeForm(); nsay(""); });
 $("nBody").addEventListener("input", () => { $("nCount").textContent = `${$("nBody").value.length} / 3000`; });
 resetNoticeForm();
 
+// ---------- 회원 관리 ----------
+const MEMBER_STATUS = { active: "유효", expiring: "곧 만료", expired: "만료", none: "인증 기록 없음" };
+
+function dateOf(ms) {
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+}
+
+function msay(text, bad) { $("memberNote").textContent = text; $("memberNote").className = "note" + (bad ? " err" : ""); }
+
+async function loadMembers() {
+  msay("");
+  try {
+    const { data } = await adminListMembers();
+    state.members = data.members || [];
+    state.memberTotal = data.total || 0;
+  } catch (error) {
+    msay(messageOf(error) || "회원 목록을 불러오지 못했어요.", true);
+    return;
+  }
+  renderMembers();
+}
+
+function renderMembers() {
+  const all = state.members;
+  const count = (s) => all.filter((m) => m.status === s).length;
+  $("mSum").replaceChildren(
+    h("div", {}, h("dt", {}, "전체 회원"), h("dd", {}, String(state.memberTotal))),
+    h("div", {}, h("dt", {}, "곧 만료"), h("dd", { class: count("expiring") ? "red" : "" }, String(count("expiring")))),
+    h("div", {}, h("dt", {}, "만료"), h("dd", {}, String(count("expired")))),
+    h("div", {}, h("dt", {}, "인증 기록 없음"), h("dd", {}, String(count("none")))));
+
+  const q = $("mSearch").value.trim().toLowerCase();
+  const filter = $("mFilter").value;
+  const shown = all.filter((m) => (!filter || m.status === filter) && (!q || m.nickname.toLowerCase().includes(q)));
+  $("memberEmpty").hidden = shown.length > 0;
+  const rows = $("memberRows");
+  rows.replaceChildren();
+  for (const m of shown) {
+    const hasRecord = m.status !== "none";
+    rows.append(h("tr", {},
+      h("td", { class: "t" }, h("b", {}, m.nickname || "(닉네임 없음)"), h("small", {}, `가입 ${dateOf(m.createdAt) || "-"}`)),
+      h("td", { class: "n" }, hasRecord ? `${m.emailDomain || "-"} · ${dateOf(m.expiresAt)}까지` : "-"),
+      h("td", { class: "st" + (m.status === "expired" ? " hid" : m.status === "expiring" ? " warn" : "") }, MEMBER_STATUS[m.status] || m.status),
+      h("td", { class: "acts" },
+        h("button", { type: "button", disabled: !hasRecord, onclick: () => setVerification(m, "extend") }, "1년 연장"),
+        h("button", { type: "button", class: "del", disabled: !hasRecord || m.status === "expired", onclick: () => setVerification(m, "revoke") }, "인증 해제"),
+        h("button", { type: "button", class: "del", onclick: () => deleteMember(m) }, "계정 삭제"))));
+  }
+}
+
+async function setVerification(m, action) {
+  const extend = action === "extend";
+  if (!(await confirmDialog(extend ? "교사 인증을 연장할까요?" : "교사 인증을 해제할까요?",
+    extend ? "오늘부터 1년으로 다시 잡아요." : "이 회원은 다시 인증하기 전까지 게시판과 생기부 도우미를 쓸 수 없어요. 글과 답변은 그대로 남아요.",
+    extend ? "연장" : "해제"))) return;
+  try {
+    await adminSetVerification({ uid: m.uid, action });
+    msay(extend ? "인증을 1년 연장했어요." : "인증을 해제했어요. 이미 로그인한 기기는 최대 1시간 안에 반영돼요.");
+    await loadMembers();
+  } catch (error) {
+    msay(messageOf(error) || "처리하지 못했어요.", true);
+  }
+}
+
+async function deleteMember(m) {
+  if (!(await confirmDialog("회원 계정을 삭제할까요?", "이 회원의 계정과 모든 글·답변·인증 기록이 지워지고, 되돌릴 수 없어요. 같은 구글 계정으로는 다시 가입할 수 없어요.", "삭제"))) return;
+  try {
+    await adminDeleteAccount({ uid: m.uid });
+    msay("계정을 삭제했어요.");
+    await loadMembers();
+  } catch (error) {
+    msay(messageOf(error) || "계정을 삭제하지 못했어요.", true);
+  }
+}
+
+$("mSearch").addEventListener("input", renderMembers);
+$("mFilter").addEventListener("change", renderMembers);
+
 function show(view) {
-  for (const [name, id, btn] of [["reports", "vReports", "mReports"], ["notices", "vNotices", "mNotices"], ["log", "vLog", "mLog"]]) {
+  for (const [name, id, btn] of [["reports", "vReports", "mReports"], ["notices", "vNotices", "mNotices"], ["members", "vMembers", "mMembers"], ["log", "vLog", "mLog"]]) {
     $(id).hidden = name !== view;
     $(btn).setAttribute("aria-current", String(name === view));
   }
   if (view === "reports") loadReports();
   else if (view === "notices") loadNotices();
+  else if (view === "members") loadMembers();
   else loadLog();
 }
 $("mReports").addEventListener("click", () => show("reports"));
 $("mNotices").addEventListener("click", () => show("notices"));
+$("mMembers").addEventListener("click", () => show("members"));
 $("mLog").addEventListener("click", () => show("log"));
