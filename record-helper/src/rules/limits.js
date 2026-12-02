@@ -17,6 +17,7 @@ const MIDDLE = {
   personalTalent: { label: "인적·학적사항 특기사항", maxChars: 500 },
   attendanceNote: { label: "출결상황 특기사항", maxChars: 500 },
   award: { label: "수상경력 수상명", maxChars: 100 },
+  awardTarget: { label: "수상경력 참가대상(참가인원)", maxChars: 25 },
   autonomy: { label: "창의적 체험활동 · 자율·자치활동 (3학년은 자율활동)", maxChars: 500 },
   club: { label: "창의적 체험활동 · 동아리활동", maxChars: 500 },
   career: { label: "창의적 체험활동 · 진로활동", maxChars: 500 },

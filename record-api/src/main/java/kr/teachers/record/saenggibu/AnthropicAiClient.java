@@ -10,6 +10,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AnthropicAiClient implements AiClient {
 
+    private static final Logger log = LoggerFactory.getLogger(AnthropicAiClient.class);
     private static final URI ENDPOINT = URI.create("https://api.anthropic.com/v1/messages");
 
     private final String apiKey;
@@ -42,7 +45,7 @@ public class AnthropicAiClient implements AiClient {
         try {
             ObjectNode body = mapper.createObjectNode();
             body.put("model", model);
-            body.put("max_tokens", 1024);
+            body.put("max_tokens", 4096);
             body.put("system", systemPrompt);
             ArrayNode messages = body.putArray("messages");
             ObjectNode user = messages.addObject();
@@ -62,11 +65,20 @@ public class AnthropicAiClient implements AiClient {
                 throw new AiUnavailableException("AI 호출이 실패했습니다 (HTTP " + res.statusCode() + ").");
             }
             JsonNode root = mapper.readTree(res.body());
-            JsonNode first = root.path("content").path(0).path("text");
-            if (first.isMissingNode() || first.asText().isBlank()) {
-                throw new AiUnavailableException("AI 응답이 비어 있습니다.");
+            // 응답의 첫 블록이 text 가 아닐 수 있다(예: thinking). type 이 text 인 블록만 이어 붙인다.
+            StringBuilder text = new StringBuilder();
+            for (JsonNode block : root.path("content")) {
+                if ("text".equals(block.path("type").asText())) {
+                    text.append(block.path("text").asText());
+                }
             }
-            return first.asText().trim();
+            if (text.toString().isBlank()) {
+                String stop = root.path("stop_reason").asText("?");
+                log.warn("AI 응답에 text 블록이 없습니다. stop_reason={}, body={}", stop,
+                        res.body().length() > 500 ? res.body().substring(0, 500) : res.body());
+                throw new AiUnavailableException("AI 응답이 비어 있습니다 (" + stop + ").");
+            }
+            return text.toString().trim();
         } catch (IOException e) {
             throw new AiUnavailableException("AI 호출 중 네트워크 오류가 났습니다.", e);
         } catch (InterruptedException e) {

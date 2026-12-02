@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SCHOOL_LEVELS, INPUT_MAX, fieldsFor, countChars } from "./rules/limits.js";
-import { countBytes } from "./rules/bytes.js";
+import { byteStatus, countBytes } from "./rules/bytes.js";
 import { checkSentence } from "./rules/checks.js";
-import { polishSentence, checkSpelling } from "./api.js";
+import { polishSentence, checkSpelling, getUsage } from "./api.js";
+import { authRequired, ensureTeacher, signIn, signOutUser, watchAuth } from "./auth.js";
+import { REVISIONS, REVISION_YEAR, revisionBody } from "./revisions.js";
 
 const DEFAULT_LEVEL = "middle";
 
@@ -21,14 +23,54 @@ export default function App() {
   const [field, setField] = useState(fieldKeys[0]);
   const [original, setOriginal] = useState("");
   const [revised, setRevised] = useState("");
+  const [checked, setChecked] = useState(false); // 수정본을 확인했다는 교사의 동의
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [spellBusy, setSpellBusy] = useState(false);
   const [issues, setIssues] = useState(null); // null: 아직 검사 안 함, []: 오류 없음
   const resultRef = useRef(null);
+  // 로그인 상태: loading 확인 중 / out 로그인 전 / need 로그인했지만 교사 인증 없음 / ok 사용 가능
+  const [auth, setAuth] = useState(authRequired ? "loading" : "ok");
+  const [user, setUser] = useState(null);
+  const [authMsg, setAuthMsg] = useState("");
+  const [usage, setUsage] = useState(null);
+
+  useEffect(() => {
+    if (!authRequired) return undefined;
+    let alive = true;
+    let stop = () => {};
+    watchAuth(async (u) => {
+      if (!alive) return;
+      setUser(u);
+      if (!u) { setAuth("out"); setUsage(null); return; }
+      setAuth("loading");
+      try {
+        const result = await ensureTeacher(u);
+        if (alive) setAuth(result === "ok" ? "ok" : "need");
+      } catch {
+        if (alive) { setAuthMsg("로그인 정보를 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요."); setAuth("out"); }
+      }
+    }).then((unsubscribe) => { stop = unsubscribe; }).catch(() => {
+      if (alive) { setAuthMsg("로그인 서비스에 연결하지 못했습니다."); setAuth("out"); }
+    });
+    return () => { alive = false; stop(); };
+  }, []);
+
+  function refreshUsage() {
+    getUsage().then(setUsage).catch(() => setUsage(null));
+  }
+  useEffect(() => {
+    if (auth === "ok") refreshUsage();
+  }, [auth]);
+
+  async function handleSignIn() {
+    setAuthMsg("");
+    try { await signIn(); } catch { setAuthMsg("로그인하지 못했습니다. 팝업이 막혔는지 확인해 주세요."); }
+  }
 
   // 수정본이 나오면 비교 화면이 보이도록 자동으로 내려갑니다.
   useEffect(() => {
+    setChecked(false);
     if (revised && resultRef.current) resultRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [revised]);
 
@@ -36,8 +78,7 @@ export default function App() {
   const check = useMemo(() => checkSentence(original, level), [original, level]);
   const bytes = countBytes(original);
   const chars = countChars(original);
-  const overChars = limit.maxChars !== null && chars > limit.maxChars;
-  const ratio = limit.maxChars ? Math.min(chars / limit.maxChars, 1) : 0;
+  const bs = byteStatus(bytes, limit.maxChars);
 
   function changeLevel(next) {
     setLevel(next);
@@ -59,6 +100,7 @@ export default function App() {
       setStatus(e.message);
     } finally {
       setBusy(false);
+      refreshUsage();
     }
   }
 
@@ -76,6 +118,7 @@ export default function App() {
       setStatus(e.message);
     } finally {
       setSpellBusy(false);
+      refreshUsage();
     }
   }
 
@@ -105,8 +148,20 @@ export default function App() {
     <div className="page">
       <div className="topbar">
         <div className="wrap">
-          <span className="brand">교사를 위한 학교 도구</span>
-          <span className="where">생활기록부 도우미</span>
+          <a className="brand" href="https://teacher.me.kr/">
+            <img src="/mark/mark-64.png" alt="" width="28" height="28" />
+            <span>교무실 서랍</span>
+          </a>
+          <nav className="topnav" aria-label="이동">
+            <span className="where" aria-current="page">생활기록부 도우미</span>
+            <a className="home" href="https://teacher.me.kr/">홈으로</a>
+            {user && (
+              <span className="who">
+                <span className="who-mail">{user.email}</span>
+                <button type="button" className="linkbtn" onClick={signOutUser}>로그아웃</button>
+              </span>
+            )}
+          </nav>
         </div>
       </div>
 
@@ -118,7 +173,7 @@ export default function App() {
           </div>
           <h1>생기부 문장 다듬기</h1>
           <p className="lede">
-            AI는 교사가 쓴 문장을 다듬기만 합니다. 새 내용을 만들지 않으며, 학생 이름이나 학번 같은 식별 정보는 입력하지 마세요.
+            교사가 직접 쓴 문장의 표현, 어미, 맞춤법을 다듬는 도구입니다. 내용을 새로 만들지 않으며, 학생 이름이나 학번 같은 식별 정보는 입력하지 마세요.
             최종 내용은 교사가 확인해야 하며, 이 화면은 자동으로 저장하지 않습니다.
           </p>
           <ul className="rules">
@@ -126,8 +181,48 @@ export default function App() {
             <li><b>다듬기만</b><span>쓰신 문장의 표현만 고칩니다.</span></li>
             <li><b>확인은 교사가</b><span>원문과 비교한 뒤 쓸지 정합니다.</span></li>
           </ul>
+          <details className="news">
+            <summary>{REVISION_YEAR}학년도 기재요령, 달라진 점</summary>
+            <ul>
+              {REVISIONS.map((item) => (
+                <li key={item.title}>
+                  <b>{item.title}</b>
+                  <span>{revisionBody(item, level)}</span>
+                  <i>{SCHOOL_LEVELS[level]} 기재요령 {item.pages[level]}쪽</i>
+                </li>
+              ))}
+            </ul>
+            <p className="news-note">교육부 주요 개정사항 안내와 {REVISION_YEAR}학년도 기재요령을 바탕으로 정리했습니다. 정확한 내용은 원문을 확인하세요.</p>
+          </details>
         </aside>
 
+        {auth !== "ok" ? (
+          <main className="work">
+            <section className="step gate">
+              {auth === "loading" && <p>로그인 상태를 확인하고 있습니다.</p>}
+              {auth === "out" && (
+                <>
+                  <h2>교사 인증을 마친 선생님이 쓸 수 있어요</h2>
+                  <p>교무실 서랍(teacher.me.kr) 계정으로 로그인한 뒤, 교육청 공직 메일로 교사 인증을 마치면 이용할 수 있습니다.</p>
+                  <div className="actions">
+                    <button className="btn primary" onClick={handleSignIn}>구글로 로그인</button>
+                  </div>
+                  {authMsg && <p className="status" role="status">{authMsg}</p>}
+                </>
+              )}
+              {auth === "need" && (
+                <>
+                  <h2>교사 인증이 필요해요</h2>
+                  <p>{user?.email} 계정은 아직 교사 인증이 없거나 인증 기간이 끝났습니다. 교무실 서랍에서 교육청 메일로 인증하면 이곳에서도 바로 쓸 수 있어요.</p>
+                  <div className="actions">
+                    <a className="btn primary" href="https://teacher.me.kr/signup">교사 인증하러 가기</a>
+                    <button className="btn" onClick={() => window.location.reload()}>인증을 마쳤어요</button>
+                  </div>
+                </>
+              )}
+            </section>
+          </main>
+        ) : (
         <main className="work">
           <section className="step">
             <h2><span className="no">01</span>학교급과 영역</h2>
@@ -169,12 +264,15 @@ export default function App() {
             />
             {limit.maxChars !== null && (
               <div className="gauge" aria-hidden="true">
-                <i className={overChars ? "over" : ""} style={{ width: `${ratio * 100}%` }} />
+                <i className={bs.over ? "over" : ""} style={{ width: `${bs.ratio * 100}%` }} />
               </div>
             )}
-            <div className={`meta${overChars ? " over" : ""}`}>
-              {chars}자 / {limit.maxChars === null ? "별도 제한 없음" : `${limit.maxChars}자`} · {bytes} 바이트 (NEIS 기준)
-              {overChars && " · 영역 기재 상한 초과 (기재요령 기준으로 줄여 주세요)"}
+            <div className={`meta${bs.over ? " over" : ""}`} aria-live="polite">
+              {bs.maxBytes === null
+                ? `${bytes} 바이트 · ${chars}자 · 이 영역은 별도 글자 수 제한이 없습니다`
+                : `${bytes} / ${bs.maxBytes} 바이트 (한글 ${limit.maxChars}자) · ${chars}자`}
+              {bs.over && ` · ${-bs.remaining}바이트 초과, 기재요령 기준으로 줄여 주세요`}
+              {!bs.over && bs.maxBytes !== null && ` · ${bs.remaining}바이트(한글 약 ${Math.floor(bs.remaining / 3)}자) 남음`}
             </div>
 
             {check.studentWarnings.length > 0 && (
@@ -206,6 +304,11 @@ export default function App() {
                 {spellBusy ? "검사하는 중..." : "맞춤법 검사"}
               </button>
             </div>
+            {usage && (
+              <p className="usage">
+                오늘 남은 횟수 · 다듬기 {usage.polishLeft}/{usage.polishLimit} · 맞춤법 검사 {usage.spellcheckLeft}/{usage.spellcheckLimit}
+              </p>
+            )}
             {status && <p className="status" role="status">{status}</p>}
             {issues && (
               <div className="spell" aria-live="polite">
@@ -244,14 +347,19 @@ export default function App() {
                   <div className="card-text">{changedWords(original, revised)}</div>
                 </div>
               </div>
-              <p className="note">수정본은 교사가 확인한 뒤에만 사용하세요. 원문과 수정본의 차이를 직접 비교하는 것이 기본입니다. 밑줄 친 부분은 원문과 달라진 어절입니다.</p>
+              <p className="note">밑줄 친 부분은 원문과 달라진 어절입니다. 2026학년도 기재요령(초·중·고 p.19)은 AI가 만든 자료를 서술형 항목에 그대로 입력하는 것을 금지하며, 윤문 보조로 쓸 때는 입력 전에 교사가 직접 확인해야 합니다.</p>
+              <label className="confirm">
+                <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                <span>학생의 실제 수행과 다른 내용이나 과장이 없고, 기재요령의 유의사항을 지켰는지 확인했습니다.</span>
+              </label>
               <div className="actions">
-                <button className="btn primary" onClick={useRevised}>수정본 사용</button>
+                <button className="btn primary" onClick={useRevised} disabled={!checked}>수정본 사용</button>
                 <button className="btn" onClick={() => setRevised("")}>닫기 (원문 유지)</button>
               </div>
             </section>
           )}
         </main>
+        )}
       </div>
     </div>
   );

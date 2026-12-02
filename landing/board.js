@@ -75,17 +75,19 @@ watchAuth(async (user) => {
   if (!user) {
     return gate("로그인이 필요해요", "교사 게시판은 로그인한 교사만 볼 수 있어요.", ["/login", "로그인하기"]);
   }
+  // 관리자는 교사 인증 없이도 게시판을 볼 수 있다(규칙의 isBoardAdmin과 같은 기준).
+  try { state.admin = (await user.getIdTokenResult()).claims.admin === true; } catch { state.admin = false; }
   let record = null;
   try { record = await readVerification(user.uid); } catch { record = null; }
   const verified = record?.valid === true;
-  if (!verified) {
+  if (!verified && !state.admin) {
     if (record) {
       return gate("교사 인증이 끝났어요", "다시 인증하면 이어서 볼 수 있어요. 글과 답변은 그대로 남아 있어요.", ["/signup?renew=1", "다시 인증하기"]);
     }
     return gate("교사 인증이 필요해요", "교육청 메일로 인증하면 게시판을 볼 수 있어요. 인증은 1년 동안 유지됩니다.", ["/signup", "교사 인증하기"]);
   }
-  try { state.admin = (await user.getIdTokenResult()).claims.admin === true; } catch { state.admin = false; }
-  state.expiresAt = record.expiresAt;
+  state.expiresAt = verified ? record.expiresAt : null;
+  $("writeBtn").hidden = !verified; // 인증 없는 관리자는 읽기만(글쓰기 규칙은 교사 인증이 필요)
   $("navAdmin").hidden = !state.admin;
   $("navBell").hidden = false;
   $("gate").hidden = true;

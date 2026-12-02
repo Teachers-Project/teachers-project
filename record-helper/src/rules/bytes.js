@@ -19,3 +19,12 @@ export function countBytes(text) {
   }
   return bytes;
 }
+
+// 영역 상한(한글 기준 글자 수)을 NEIS 바이트로 바꿔 현재 입력과 비교한다. maxChars가 null이면 상한이 없다.
+export function byteStatus(bytes, maxChars) {
+  if (maxChars === null || maxChars === undefined) {
+    return { maxBytes: null, over: false, remaining: null, ratio: 0 };
+  }
+  const maxBytes = maxChars * 3;
+  return { maxBytes, over: bytes > maxBytes, remaining: maxBytes - bytes, ratio: Math.min(bytes / maxBytes, 1) };
+}
